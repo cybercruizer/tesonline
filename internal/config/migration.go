@@ -29,6 +29,7 @@ func AutoMigrate(db *gorm.DB) error {
 		&domain.EventPeserta{},
 		&domain.EventPengawas{},
 		&domain.EventKelas{},
+		&domain.PesertaSoal{},
 		&domain.JawabanSiswa{},
 		&domain.ViolationLog{},
 	}

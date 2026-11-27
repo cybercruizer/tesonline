@@ -27,6 +27,8 @@ func setupTestApp(t *testing.T) (*fiber.App, *config.Config) {
 	testDBName := fmt.Sprintf("test_%d.db", time.Now().UnixNano())
 	t.Cleanup(func() {
 		_ = os.Remove(testDBName)
+		_ = os.Remove(testDBName + "-shm")
+		_ = os.Remove(testDBName + "-wal")
 	})
 
 	cfg := &config.Config{
@@ -38,10 +40,14 @@ func setupTestApp(t *testing.T) (*fiber.App, *config.Config) {
 		JWTSecret:     "test-secret-key-123",
 		JWTAccessTTL:  15 * time.Minute,
 		JWTRefreshTTL: 7 * 24 * time.Hour,
+		UploadDir:     t.TempDir(),
 	}
 
 	db, err := config.InitDB(cfg)
 	assert.NoError(t, err)
+	sqlDB, err := db.DB()
+	assert.NoError(t, err)
+	t.Cleanup(func() { _ = sqlDB.Close() })
 
 	err = config.AutoMigrate(db)
 	assert.NoError(t, err)
@@ -54,6 +60,7 @@ func setupTestApp(t *testing.T) (*fiber.App, *config.Config) {
 
 	bankSoalRepo := gormRepo.NewBankSoalRepository(db)
 	soalRepo := gormRepo.NewSoalRepository(db)
+	examRepo := gormRepo.NewExamRepository(db)
 
 	authUsecase := usecase.NewAuthUsecase(userRepo, cfg.JWTSecret, cfg.JWTAccessTTL, cfg.JWTRefreshTTL)
 	userUsecase := usecase.NewUserUsecase(userRepo)
@@ -65,18 +72,25 @@ func setupTestApp(t *testing.T) (*fiber.App, *config.Config) {
 	bankSoalUsecase := usecase.NewBankSoalUsecase(bankSoalRepo, mapelRepo)
 	soalUsecase := usecase.NewSoalUsecase(soalRepo, bankSoalRepo)
 	soalImportUsecase := usecase.NewSoalImportUsecase(soalUsecase, bankSoalRepo)
+	examUsecase := usecase.NewExamUsecase(examRepo)
+	proctorUsecase := usecase.NewProctorUsecase(examUsecase, gormRepo.NewProctorRepository(db))
+	proctorHub := httpDelivery.NewProctorHub()
 
 	handlers := &httpDelivery.Handlers{
-		Auth:     handler.NewAuthHandler(authUsecase),
-		User:     handler.NewUserHandler(userUsecase),
-		Jurusan:  handler.NewJurusanHandler(jurusanUsecase),
-		Kelas:    handler.NewKelasHandler(kelasUsecase),
-		Mapel:    handler.NewMapelHandler(mapelUsecase),
-		Ruang:    handler.NewRuangHandler(ruangUsecase),
-		Import:   handler.NewSiswaImportHandler(siswaImportUsecase),
-		BankSoal: handler.NewBankSoalHandler(bankSoalUsecase),
-		Soal:     handler.NewSoalHandler(soalUsecase, soalImportUsecase),
-		Upload:   handler.NewUploadHandler(cfg),
+		Auth:             handler.NewAuthHandler(authUsecase),
+		User:             handler.NewUserHandler(userUsecase),
+		Jurusan:          handler.NewJurusanHandler(jurusanUsecase),
+		Kelas:            handler.NewKelasHandler(kelasUsecase),
+		Mapel:            handler.NewMapelHandler(mapelUsecase),
+		Ruang:            handler.NewRuangHandler(ruangUsecase),
+		Import:           handler.NewSiswaImportHandler(siswaImportUsecase),
+		BankSoal:         handler.NewBankSoalHandler(bankSoalUsecase),
+		Soal:             handler.NewSoalHandler(soalUsecase, soalImportUsecase),
+		Exam:             handler.NewExamHandler(examUsecase),
+		Upload:           handler.NewUploadHandler(cfg),
+		Proctor:          handler.NewProctorHandler(proctorUsecase),
+		ProctorHub:       proctorHub,
+		ProctorWebsocket: httpDelivery.NewProctorWebsocketHandler(proctorHub, proctorUsecase),
 	}
 
 	app := httpDelivery.SetupRouter(cfg, handlers)

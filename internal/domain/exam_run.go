@@ -5,12 +5,12 @@ import "time"
 type TipeViolation string
 
 const (
-	ViolationTabLeave   TipeViolation = "tab_leave"
-	ViolationTabReturn  TipeViolation = "tab_return"
-	ViolationBlur       TipeViolation = "blur"
-	ViolationFocus      TipeViolation = "focus"
-	ViolationBlocked    TipeViolation = "blocked"
-	ViolationUnblocked  TipeViolation = "unblocked"
+	ViolationTabLeave  TipeViolation = "tab_leave"
+	ViolationTabReturn TipeViolation = "tab_return"
+	ViolationBlur      TipeViolation = "blur"
+	ViolationFocus     TipeViolation = "focus"
+	ViolationBlocked   TipeViolation = "blocked"
+	ViolationUnblocked TipeViolation = "unblocked"
 )
 
 type JawabanSiswa struct {
@@ -23,6 +23,16 @@ type JawabanSiswa struct {
 	IsCorrect      *bool         `json:"is_correct,omitempty"`
 	Poin           float64       `gorm:"type:decimal(5,2);default:0" json:"poin"`
 	AnsweredAt     time.Time     `json:"answered_at"`
+}
+
+type PesertaSoal struct {
+	Base
+	EventPesertaID string        `gorm:"type:varchar(36);not null;uniqueIndex:idx_peserta_soal_order;uniqueIndex:idx_peserta_soal_id" json:"event_peserta_id"`
+	SoalID         string        `gorm:"type:varchar(36);not null;uniqueIndex:idx_peserta_soal_id;index" json:"soal_id"`
+	Urutan         int           `gorm:"not null;uniqueIndex:idx_peserta_soal_order" json:"urutan"`
+	UrutanOpsi     string        `gorm:"type:text" json:"-"`
+	Soal           *Soal         `gorm:"foreignKey:SoalID" json:"soal,omitempty"`
+	EventPeserta   *EventPeserta `gorm:"foreignKey:EventPesertaID" json:"-"`
 }
 
 type ViolationLog struct {

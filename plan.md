@@ -726,6 +726,7 @@ erDiagram
 | POST   | `/api/v1/ujian/:id/activate`                  | Aktifkan event            | Admin,Guru |
 | GET    | `/api/v1/ujian/:id/peserta`                   | List peserta + status     | Guru       |
 | GET    | `/api/v1/ujian/:id/hasil`                     | Hasil/rekap ujian         | Guru       |
+| POST   | `/api/v1/ujian/:id/peserta/:pid/nilai`         | Nilai jawaban essay (`soal_id`, `poin`) | Guru |
 
 ### 5.5 Pengerjaan Ujian (Siswa)
 
@@ -740,25 +741,27 @@ erDiagram
 ### 5.6 Kepengawasan (Proctoring)
 
 > [!NOTE]
-> Semua endpoint proctoring mengembalikan data **semua peserta** secara default. Gunakan query parameter `?ruang_id=xxx` untuk memfilter per ruang.
+> Admin melihat semua ruang, sedangkan guru hanya melihat ruang yang ditugaskan kepadanya. Dashboard dapat difilter dengan `?room_id=xxx`. Operasi massal perpanjangan waktu dan force submit juga menerima `room_id`; tanpa parameter tersebut, operasi berlaku untuk semua ruang yang boleh diakses.
 
-| Method | Endpoint                                             | Deskripsi                                | Role  |
-|:-------|:-----------------------------------------------------|:-----------------------------------------|:------|
-| GET    | `/api/v1/proctoring/ujian/:id`                       | Dashboard data (all rooms, filter `?ruang_id=`) | Guru  |
-| GET    | `/api/v1/proctoring/ujian/:id/ruang`                 | List ruang ujian dalam event ini         | Guru  |
-| GET    | `/api/v1/proctoring/ujian/:id/violations`            | List pelanggaran (filter `?ruang_id=`)   | Guru  |
-| GET    | `/api/v1/proctoring/ujian/:id/summary`               | Ringkasan per ruang & keseluruhan        | Guru  |
-| POST   | `/api/v1/proctoring/ujian/:id/peserta/:pid/block`    | Blokir siswa manual                      | Guru  |
-| POST   | `/api/v1/proctoring/ujian/:id/peserta/:pid/unblock`  | Buka blokir siswa                        | Guru  |
-| POST   | `/api/v1/proctoring/ujian/:id/extend-time`           | Perpanjang waktu (`?ruang_id=` atau all) | Guru  |
-| POST   | `/api/v1/proctoring/ujian/:id/force-submit`          | Paksa submit (`?ruang_id=` atau all)     | Guru  |
+| Method | Endpoint                                                       | Deskripsi                                                   | Role        |
+|:-------|:---------------------------------------------------------------|:------------------------------------------------------------|:------------|
+| GET    | `/api/v1/ujian/:id/pengawas`                                    | Dashboard peserta dan ringkasan; filter `?room_id=`          | Admin, Guru |
+| GET    | `/api/v1/ujian/:id/pengawas/ruang`                              | Daftar ruang dalam event sesuai akses pengguna               | Admin, Guru |
+| GET    | `/api/v1/ujian/:id/pengawas/pelanggaran`                        | Log pelanggaran event                                        | Admin, Guru |
+| POST   | `/api/v1/ujian/:id/pengawas/peserta/:pid/blokir`                | Blokir peserta                                               | Admin, Guru |
+| POST   | `/api/v1/ujian/:id/pengawas/peserta/:pid/buka-blokir`           | Buka blokir peserta                                          | Admin, Guru |
+| POST   | `/api/v1/ujian/:id/pengawas/peserta/:pid/perpanjang-waktu`      | Tambah waktu peserta                                         | Admin, Guru |
+| POST   | `/api/v1/ujian/:id/pengawas/perpanjang-waktu?room_id=`          | Tambah waktu peserta per ruang atau seluruh ruang yang diakses | Admin, Guru |
+| POST   | `/api/v1/ujian/:id/pengawas/peserta/:pid/force-submit`          | Paksa submit peserta                                         | Admin, Guru |
+| POST   | `/api/v1/ujian/:id/pengawas/force-submit?room_id=`              | Paksa submit per ruang atau seluruh ruang yang diakses       | Admin, Guru |
 
 ### 5.7 WebSocket Endpoints
 
-| Endpoint                        | Deskripsi                                                   |
-|:--------------------------------|:------------------------------------------------------------|
-| `ws://host/ws/exam/:eventId`    | Koneksi siswa saat ujian (kirim violation events, terima blokir) |
-| `ws://host/ws/proctor/:eventId` | Koneksi pengawas (terima realtime updates semua peserta)     |
+| Endpoint                              | Deskripsi                                                                 |
+|:--------------------------------------|:--------------------------------------------------------------------------|
+| `ws(s)://host/api/v1/ws/exam/:eventID` | Endpoint bersama siswa dan pengawas; JWT dikirim sebagai query `token` atau Bearer header. |
+
+Siswa mengirim `HEARTBEAT`, `TAB_LEAVE`, `TAB_RETURN`, `BLUR`, dan `FOCUS`. Server membalas `HEARTBEAT_ACK`, `WARNING`, `EXAM_BLOCKED`, atau `EXAM_UNBLOCKED`. Pengawas menerima event `STUDENT_ONLINE`, `STUDENT_OFFLINE`, `VIOLATION_RECORDED`, `PARTICIPANT_BLOCKED`, `PARTICIPANT_UNBLOCKED`, `TIME_EXTENDED`, dan `PARTICIPANTS_SUBMITTED`. Pesan server menggunakan envelope `{"type":"...","data":{...}}`.
 
 ---
 
@@ -863,24 +866,35 @@ type Message struct {
 - [x] Pencarian dan filter soal.
 
 ### Phase 4 — Event Ujian & Exam Engine (Minggu 7-9)
-- [ ] CRUD Event Ujian + konfigurasi.
-- [ ] Assign kelas peserta, ruang ujian, & pengawas.
-- [ ] Exam Engine: mulai ujian, generate soal acak, timer.
-- [ ] Auto-save jawaban.
-- [ ] Submit & penilaian otomatis (PG, isian, B/S).
-- [ ] Penilaian manual essay oleh guru.
+- [x] CRUD Event Ujian + konfigurasi.
+- [x] Assign kelas peserta, ruang ujian, & pengawas.
+- [x] Exam Engine: mulai ujian, generate soal acak, timer.
+- [x] Auto-save jawaban.
+- [x] Submit & penilaian otomatis (PG, PG kompleks, isian, B/S).
+- [x] Penilaian manual essay oleh guru.
 
-### Phase 5 — Realtime & Proctoring (Minggu 10-12)
-- [ ] WebSocket Hub (koneksi siswa & pengawas).
-- [ ] Deteksi tab-switch: terima event, log violation.
-- [ ] Mekanisme blokir otomatis & warning.
-- [ ] Dashboard pengawas realtime (semua peserta + filter ruang).
-- [ ] Blokir/buka blokir manual oleh pengawas.
-- [ ] Perpanjang waktu & force submit (per siswa / per ruang / all).
-- [ ] Heartbeat & deteksi siswa offline.
-- [ ] Ringkasan per ruang & keseluruhan.
+### Phase 5 — UI & UX Web App (Minggu 10-12)
+- [x] Tentukan stack frontend SPA dan siapkan fondasi proyek yang terpisah dari backend.
+- [x] Susun design system: warna, tipografi, spacing, komponen, ikon, dan pola interaksi yang konsisten.
+- [x] Buat navigasi dan dashboard berbasis role (Admin, Guru, Siswa).
+- [x] Bangun halaman autentikasi dan pengelolaan data master (kelas, mapel, ruang, bank soal, dan soal).
+- [x] Bangun alur guru/admin untuk membuat event, mengatur jadwal dan konfigurasi, menetapkan kelas/ruang/pengawas, serta melihat peserta dan hasil.
+- [x] Bangun antarmuka siswa untuk daftar ujian, pengerjaan soal, timer, indikator autosave, navigasi soal, konfirmasi submit, dan hasil sesuai izin event.
+- [x] Terapkan layout responsif untuk desktop, tablet, dan ponsel serta aksesibilitas (keyboard, focus state, label, kontras, dan pesan validasi).
+- [x] Integrasikan seluruh halaman dengan REST API; sediakan state loading, kosong, berhasil, dan gagal yang jelas.
+- [x] Uji alur admin dan siswa, koneksi WebSocket, serta tampilan responsif pada ukuran layar utama.
 
-### Phase 6 — Polish & Production (Minggu 13-14)
+### Phase 6 — Realtime & Proctoring (Minggu 13-15)
+- [x] WebSocket Hub (koneksi siswa & pengawas).
+- [x] Deteksi tab-switch: terima event, log violation.
+- [x] Mekanisme blokir otomatis & warning.
+- [x] Dashboard pengawas realtime (tampilkan pilihan ruang yang diawasi, baru tampilkan daftar siswanya).
+- [x] Blokir/buka blokir manual oleh pengawas.
+- [x] Perpanjang waktu & force submit (per siswa / per ruang / all).
+- [x] Heartbeat & deteksi siswa offline.
+- [x] Ringkasan per ruang & keseluruhan.
+
+### Phase 7 — Polish & Production (Minggu 16-17)
 - [ ] Swagger/OpenAPI documentation.
 - [ ] Integration tests.
 - [ ] Load testing (k6/vegeta) — target: 500 concurrent siswa.
@@ -888,6 +902,7 @@ type Message struct {
 - [ ] Docker Compose production config.
 - [ ] Logging & monitoring setup (slog + Prometheus).
 - [ ] Security audit & hardening.
+- [ ] Uji regresi end-to-end backend dan frontend sebelum rilis.
 
 ---
 
@@ -974,4 +989,4 @@ swagger:
 ---
 
 > [!TIP]
-> Untuk mulai implementasi, jalankan sesuai Phase 1 → Phase 6. Setiap phase bisa di-review dan di-test sebelum lanjut. Gunakan `/plan` jika ingin breakdown lebih detail per phase, atau langsung minta saya mulai coding dari Phase 1.
+> Untuk mulai implementasi, jalankan sesuai Phase 1 → Phase 7. Setiap phase bisa di-review dan di-test sebelum lanjut. Gunakan `/plan` jika ingin breakdown lebih detail per phase, atau langsung minta saya mulai coding dari Phase 1.

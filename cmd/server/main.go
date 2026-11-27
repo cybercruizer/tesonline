@@ -58,6 +58,7 @@ func main() {
 	ruangRepo := gormRepo.NewRuangRepository(db)
 	bankSoalRepo := gormRepo.NewBankSoalRepository(db)
 	soalRepo := gormRepo.NewSoalRepository(db)
+	examRepo := gormRepo.NewExamRepository(db)
 
 	authUsecase := usecase.NewAuthUsecase(userRepo, cfg.JWTSecret, cfg.JWTAccessTTL, cfg.JWTRefreshTTL)
 	userUsecase := usecase.NewUserUsecase(userRepo)
@@ -69,18 +70,27 @@ func main() {
 	bankSoalUsecase := usecase.NewBankSoalUsecase(bankSoalRepo, mapelRepo)
 	soalUsecase := usecase.NewSoalUsecase(soalRepo, bankSoalRepo)
 	soalImportUsecase := usecase.NewSoalImportUsecase(soalUsecase, bankSoalRepo)
+	examUsecase := usecase.NewExamUsecase(examRepo)
+	proctorRepo := gormRepo.NewProctorRepository(db)
+	proctorUsecase := usecase.NewProctorUsecase(examUsecase, proctorRepo)
+	proctorHub := http.NewProctorHub()
+	proctorHandler := handler.NewProctorHandler(proctorUsecase)
 
 	handlers := &http.Handlers{
-		Auth:     handler.NewAuthHandler(authUsecase),
-		User:     handler.NewUserHandler(userUsecase),
-		Jurusan:  handler.NewJurusanHandler(jurusanUsecase),
-		Kelas:    handler.NewKelasHandler(kelasUsecase),
-		Mapel:    handler.NewMapelHandler(mapelUsecase),
-		Ruang:    handler.NewRuangHandler(ruangUsecase),
-		Import:   handler.NewSiswaImportHandler(siswaImportUsecase),
-		BankSoal: handler.NewBankSoalHandler(bankSoalUsecase),
-		Soal:     handler.NewSoalHandler(soalUsecase, soalImportUsecase),
-		Upload:   handler.NewUploadHandler(cfg),
+		Auth:             handler.NewAuthHandler(authUsecase),
+		User:             handler.NewUserHandler(userUsecase),
+		Jurusan:          handler.NewJurusanHandler(jurusanUsecase),
+		Kelas:            handler.NewKelasHandler(kelasUsecase),
+		Mapel:            handler.NewMapelHandler(mapelUsecase),
+		Ruang:            handler.NewRuangHandler(ruangUsecase),
+		Import:           handler.NewSiswaImportHandler(siswaImportUsecase),
+		BankSoal:         handler.NewBankSoalHandler(bankSoalUsecase),
+		Soal:             handler.NewSoalHandler(soalUsecase, soalImportUsecase),
+		Exam:             handler.NewExamHandler(examUsecase),
+		Upload:           handler.NewUploadHandler(cfg),
+		Proctor:          proctorHandler,
+		ProctorHub:       proctorHub,
+		ProctorWebsocket: http.NewProctorWebsocketHandler(proctorHub, proctorUsecase),
 	}
 
 	// 5. Setup HTTP Router & Middlewares
@@ -100,6 +110,7 @@ func main() {
 
 	<-quit
 	slog.Info("Gracefully shutting down server...")
+	proctorHub.Shutdown()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

@@ -14,16 +14,20 @@ import (
 )
 
 type Handlers struct {
-	Auth     *handler.AuthHandler
-	User     *handler.UserHandler
-	Jurusan  *handler.JurusanHandler
-	Kelas    *handler.KelasHandler
-	Mapel    *handler.MapelHandler
-	Ruang    *handler.RuangHandler
-	Import   *handler.SiswaImportHandler
-	BankSoal *handler.BankSoalHandler
-	Soal     *handler.SoalHandler
-	Upload   *handler.UploadHandler
+	Auth             *handler.AuthHandler
+	User             *handler.UserHandler
+	Jurusan          *handler.JurusanHandler
+	Kelas            *handler.KelasHandler
+	Mapel            *handler.MapelHandler
+	Ruang            *handler.RuangHandler
+	Import           *handler.SiswaImportHandler
+	BankSoal         *handler.BankSoalHandler
+	Soal             *handler.SoalHandler
+	Exam             *handler.ExamHandler
+	Upload           *handler.UploadHandler
+	Proctor          *handler.ProctorHandler
+	ProctorHub       *ProctorHub
+	ProctorWebsocket fiber.Handler
 }
 
 func SetupRouter(cfg *config.Config, handlers *Handlers) *fiber.App {
@@ -76,6 +80,41 @@ func SetupRouter(cfg *config.Config, handlers *Handlers) *fiber.App {
 	// Auth Required Middleware
 	authRequired := middleware.AuthMiddleware(cfg.JWTSecret)
 	authGroup.Get("/me", authRequired, handlers.Auth.Me)
+
+	// Student exam routes precede the general /siswa/:id routes.
+	siswaUjianGroup := api.Group("/siswa/ujian", authRequired, middleware.RequireRoles(domain.RoleSiswa))
+	siswaUjianGroup.Get("/", handlers.Exam.StudentEvents)
+	siswaUjianGroup.Post("/:id/mulai", handlers.Exam.Start)
+	siswaUjianGroup.Post("/:id/jawab", handlers.Exam.SaveAnswer)
+	siswaUjianGroup.Post("/:id/submit", handlers.Exam.Submit)
+	siswaUjianGroup.Get("/:id/hasil", handlers.Exam.StudentResult)
+
+	// Exam events and teacher grading.
+	ujianGroup := api.Group("/ujian", authRequired, middleware.RequireRoles(domain.RoleAdmin, domain.RoleGuru))
+	ujianGroup.Get("/", handlers.Exam.GetAll)
+	ujianGroup.Post("/", handlers.Exam.Create)
+	ujianGroup.Get("/:id", handlers.Exam.GetByID)
+	ujianGroup.Put("/:id", handlers.Exam.Update)
+	ujianGroup.Delete("/:id", middleware.RequireRoles(domain.RoleAdmin), handlers.Exam.Delete)
+	ujianGroup.Post("/:id/activate", handlers.Exam.Activate)
+	ujianGroup.Get("/:id/peserta", handlers.Exam.ListParticipants)
+	ujianGroup.Get("/:id/hasil", handlers.Exam.Results)
+	ujianGroup.Post("/:id/peserta/:pid/nilai", handlers.Exam.GradeEssay)
+
+	// Proctor dashboard and controls.
+	proctorGroup := api.Group("/ujian/:id/pengawas", authRequired,
+		middleware.RequireRoles(domain.RoleAdmin, domain.RoleGuru))
+	proctorGroup.Get("/", handlers.Proctor.Dashboard(handlers.ProctorHub))
+	proctorGroup.Get("/ruang", handlers.Proctor.Rooms)
+	proctorGroup.Get("/pelanggaran", handlers.Proctor.Violations)
+	proctorGroup.Post("/peserta/:pid/blokir", handlers.Proctor.Block(handlers.ProctorHub))
+	proctorGroup.Post("/peserta/:pid/buka-blokir", handlers.Proctor.Unblock(handlers.ProctorHub))
+	proctorGroup.Post("/peserta/:pid/perpanjang-waktu", handlers.Proctor.ExtendTime(handlers.ProctorHub))
+	proctorGroup.Post("/perpanjang-waktu", handlers.Proctor.ExtendTime(handlers.ProctorHub))
+	proctorGroup.Post("/peserta/:pid/force-submit", handlers.Proctor.ForceSubmit(handlers.ProctorHub))
+	proctorGroup.Post("/force-submit", handlers.Proctor.ForceSubmit(handlers.ProctorHub))
+
+	api.Get("/ws/exam/:eventID", websocketAuth(cfg.JWTSecret), handlers.ProctorWebsocket)
 
 	// User Routes (Protected: Admin & Guru)
 	userGroup := api.Group("/users", authRequired)
