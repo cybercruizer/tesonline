@@ -1,0 +1,73 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: tesonline_app
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    environment:
+      - APP_ENV=production
+      - DB_DRIVER=${DB_DRIVER:-postgres}
+      - DB_HOST=${DB_HOST:-postgres}
+      - DB_PORT=${DB_PORT:-5432}
+      - DB_USER=${DB_USER:-tesonline}
+      - DB_PASS=${DB_PASS:-secret}
+      - DB_NAME=${DB_NAME:-tesonline}
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - REDIS_PORT=6379
+      - JWT_SECRET=${JWT_SECRET:-super-secret-tesonline-key-change-in-production}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: tesonline_postgres
+    environment:
+      POSTGRES_USER: tesonline
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: tesonline
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tesonline -d tesonline"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  mariadb:
+    image: mariadb:11
+    container_name: tesonline_mariadb
+    environment:
+      MYSQL_ROOT_PASSWORD: rootsecret
+      MYSQL_DATABASE: tesonline
+      MYSQL_USER: tesonline
+      MYSQL_PASSWORD: secret
+    ports:
+      - "3306:3306"
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    restart: unless-stopped
+    profiles:
+      - mariadb
+
+  redis:
+    image: redis:7-alpine
+    container_name: tesonline_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  mariadb_data:
+  redis_data:
